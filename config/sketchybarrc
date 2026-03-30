@@ -1,0 +1,14 @@
+#!/usr/bin/env lua
+
+-- Space Dock: macOS Space별 앱 아이콘 Dock
+-- SbarLua 기반 설정
+
+local config_dir = os.getenv("CONFIG_DIR") or os.getenv("HOME") .. "/.config/sketchybar"
+package.path = config_dir .. "/?.lua;" .. package.path
+package.cpath = package.cpath .. ";/Users/chabh/.local/share/sketchybar_lua/?.so"
+
+sbar = require("sketchybar")
+sbar.begin_config()
+require("init")
+sbar.end_config()
+sbar.event_loop()
