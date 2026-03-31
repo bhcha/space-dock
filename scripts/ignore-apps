@@ -1,0 +1,148 @@
+#!/bin/bash
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
+SOURCE_CONFIG="$REPO_ROOT/config/ignored_apps.lua"
+RUNTIME_CONFIG="$HOME/.config/sketchybar/ignored_apps.lua"
+STATE_FILE="$HOME/.config/sketchybar/.space_dock_state.json"
+
+list_current_space_apps() {
+  ruby -rjson - "$STATE_FILE" <<'RUBY'
+# encoding: UTF-8
+target = ARGV[0]
+abort "state file not found" unless File.exist?(target)
+
+data = JSON.parse(File.read(target, encoding: "UTF-8"))
+apps = Array(data["apps"]).map(&:to_s).reject(&:empty?).uniq.sort
+apps.each { |app| puts app }
+RUBY
+}
+
+read_ignored_apps() {
+  local target="$1"
+  ruby - "$target" <<'RUBY'
+# encoding: UTF-8
+target = ARGV[0]
+if !File.exist?(target)
+  exit 0
+end
+
+File.readlines(target, encoding: "UTF-8").each do |line|
+  if (match = line.match(/^\s*\["(.+)"\]\s*=\s*true,\s*$/))
+    puts match[1]
+  end
+end
+RUBY
+}
+
+write_ignored_apps() {
+  local target="$1"
+  shift
+  ruby - "$target" "$@" <<'RUBY'
+# encoding: UTF-8
+target = ARGV.shift
+apps = ARGV.uniq.sort
+
+File.open(target, "w:UTF-8") do |file|
+  file.puts "return {"
+  apps.each do |app|
+    escaped = app.gsub("\\", "\\\\\\").gsub('"', '\"')
+    file.puts %(  ["#{escaped}"] = true,)
+  end
+  file.puts "}"
+end
+RUBY
+}
+
+read_lines_into_array() {
+  local array_name="$1"
+  local line
+  eval "$array_name=()"
+  while IFS= read -r line; do
+    eval "$array_name+=(\"\$line\")"
+  done
+}
+
+read_lines_into_array running_apps < <(list_current_space_apps 2>/dev/null || true)
+read_lines_into_array ignored_apps < <(read_ignored_apps "$SOURCE_CONFIG")
+
+contains_app() {
+  local needle="$1"
+  shift
+  local item
+  for item in "$@"; do
+    if [ "$item" = "$needle" ]; then
+      return 0
+    fi
+  done
+  return 1
+}
+
+if [ "${#running_apps[@]}" -eq 0 ]; then
+  echo "현재 Space 앱 목록을 찾지 못했습니다."
+  echo "Space Dock가 실행 중인지, 한 번 이상 Space 전환 또는 앱 변경이 있었는지 확인하세요."
+  exit 1
+fi
+
+echo "현재 Space 앱:"
+for i in "${!running_apps[@]}"; do
+  app="${running_apps[$i]}"
+  marker=""
+  if contains_app "$app" "${ignored_apps[@]}"; then
+    marker=" (ignored)"
+  fi
+  printf "[%d] %s%s\n" "$((i + 1))" "$app" "$marker"
+done
+
+echo
+printf "토글할 번호를 공백으로 입력하세요: "
+read -r selection
+
+if [ -z "${selection// }" ]; then
+  echo "변경 없이 종료합니다."
+  exit 0
+fi
+
+for token in $selection; do
+  if ! [[ "$token" =~ ^[0-9]+$ ]]; then
+    echo "잘못된 입력: $token"
+    exit 1
+  fi
+
+  index=$((token - 1))
+  if [ "$index" -lt 0 ] || [ "$index" -ge "${#running_apps[@]}" ]; then
+    echo "범위를 벗어난 번호: $token"
+    exit 1
+  fi
+
+  app="${running_apps[$index]}"
+  if contains_app "$app" "${ignored_apps[@]}"; then
+    next_ignored_apps=()
+    for existing in "${ignored_apps[@]}"; do
+      if [ "$existing" != "$app" ]; then
+        next_ignored_apps+=("$existing")
+      fi
+    done
+    ignored_apps=("${next_ignored_apps[@]}")
+  else
+    ignored_apps+=("$app")
+  fi
+done
+
+write_ignored_apps "$SOURCE_CONFIG" "${ignored_apps[@]}"
+
+if [ -d "$(dirname "$RUNTIME_CONFIG")" ]; then
+  write_ignored_apps "$RUNTIME_CONFIG" "${ignored_apps[@]}"
+fi
+
+if command -v sketchybar >/dev/null 2>&1; then
+  sketchybar --reload >/dev/null 2>&1 || true
+fi
+
+echo
+echo "저장 완료:"
+read_lines_into_array sorted_apps < <(printf '%s\n' "${ignored_apps[@]}" | awk 'NF' | sort)
+for app in "${sorted_apps[@]}"; do
+  echo "- $app"
+done

@@ -1,7 +1,9 @@
 local colors = require("colors")
 local app_icons = require("helpers.app_icons")
+local ignored_apps = require("ignored_apps")
 local space_labels = require("space_labels")
 local MAX_DOCK_ITEMS = 30
+local STATE_FILE = (os.getenv("HOME") or "") .. "/.config/sketchybar/.space_dock_state.json"
 local pool = {}
 local sep_item = nil
 local dock_app_names = {}
@@ -15,16 +17,27 @@ local popup_modes = {}
 local pending_window_counts = {}
 local pending_process_checks = {}
 local MENU_WIDTH = 120
-local ignored_apps = {
-  ["System Events"] = true,
-  ["시스템 이벤트"] = true,
-  ["Flameshot"] = true,
-  ["flameshot"] = true,
-}
 local render_dock
+
+local function any_menu_open()
+  for i = 0, MAX_DOCK_ITEMS - 1 do
+    if popup_modes[i] == "menu" then
+      return true
+    end
+  end
+  return false
+end
 
 local function shell_escape(s)
   return s:gsub("'", "'\\''")
+end
+
+local function json_escape(s)
+  return s:gsub("\\", "\\\\")
+    :gsub('"', '\\"')
+    :gsub("\n", "\\n")
+    :gsub("\r", "\\r")
+    :gsub("\t", "\\t")
 end
 
 local function applescript_escape(s)
@@ -84,6 +97,38 @@ local function icon_color_for_app(app_name)
   return colors.grey
 end
 
+local function write_state_file()
+  local file = io.open(STATE_FILE, "w")
+  if not file then return end
+
+  local apps = {}
+  local current_apps = current_space and space_apps[current_space] or nil
+  if current_apps then
+    for app_name, _ in pairs(current_apps) do
+      if not ignored_apps[app_name] then
+        table.insert(apps, app_name)
+      end
+    end
+    table.sort(apps)
+  end
+
+  file:write('{"current_space":')
+  if current_space then
+    file:write(tostring(current_space))
+  else
+    file:write("null")
+  end
+  file:write(',"apps":[')
+  for i, app_name in ipairs(apps) do
+    if i > 1 then
+      file:write(",")
+    end
+    file:write('"' .. json_escape(app_name) .. '"')
+  end
+  file:write("]}\n")
+  file:close()
+end
+
 local function refresh_process_window_count(space, app_name, fallback_count)
   if not space or not app_name or ignored_apps[app_name] then return end
 
@@ -137,6 +182,7 @@ local function verify_process_still_running(space, app_name)
       if apps[app_name] == nil then
         apps[app_name] = 0
         if space == current_space and render_dock then
+          write_state_file()
           render_dock()
         end
       end
@@ -148,6 +194,7 @@ local function verify_process_still_running(space, app_name)
       space_app_totals[space][app_name] = nil
     end
     if space == current_space and render_dock then
+      write_state_file()
       render_dock()
     end
   end)
@@ -466,6 +513,7 @@ local function on_space_windows_change(env)
   space_apps[space] = merged
 
   if space == current_space then
+    write_state_file()
     render_dock()
   end
 end
@@ -484,6 +532,7 @@ local function on_space_change(env)
   end
 
   current_space = new_space
+  write_state_file()
   render_dock()
 end
 
@@ -559,6 +608,7 @@ sbar.exec(
 local space_watcher = sbar.add("item", "space_watcher", {
   drawing = false,
 })
+local popup_close_event = sbar.add("event", "popup_close")
 
 space_watcher:subscribe("space_windows_change", on_space_windows_change)
 space_watcher:subscribe("space_change", function(env)
@@ -579,3 +629,7 @@ space_watcher:subscribe("space_change", function(env)
   end
 end)
 space_watcher:subscribe("front_app_switched", on_front_app_switched)
+space_watcher:subscribe("popup_close", function()
+  if not any_menu_open() then return end
+  close_all_popups()
+end)

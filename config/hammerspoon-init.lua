@@ -3,6 +3,8 @@ require("hs.ipc")
 hs.window.animationDuration = 0
 
 local BOTTOM_GAP = 48
+local BAR_HEIGHT = 48
+local POPUP_SAFE_HEIGHT = 120
 
 local function usableFrame()
   local win = hs.window.focusedWindow()
@@ -33,3 +35,36 @@ hs.hotkey.bind({"ctrl", "alt"}, "up", function()
   if not win then return end
   win:setFrame(f)
 end)
+
+local function isInBottomBarRegion(point)
+  local screen = hs.mouse.getCurrentScreen()
+  if not screen then return false end
+
+  local frame = screen:fullFrame()
+  local threshold = frame.y + frame.h - (BAR_HEIGHT + POPUP_SAFE_HEIGHT)
+  return point.y >= threshold
+end
+
+local function triggerPopupClose()
+  local sketchybar = hs.application.find("SketchyBar")
+  if not sketchybar then return end
+  hs.task.new("/bin/sh", nil, {
+    "-lc",
+    "sketchybar --trigger popup_close >/dev/null 2>&1",
+  }):start()
+end
+
+local popupCloser = hs.eventtap.new({
+  hs.eventtap.event.types.leftMouseUp,
+  hs.eventtap.event.types.rightMouseUp,
+}, function(event)
+  local point = event:location()
+  if isInBottomBarRegion(point) then
+    return false
+  end
+
+  hs.timer.doAfter(0.05, triggerPopupClose)
+  return false
+end)
+
+popupCloser:start()

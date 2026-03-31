@@ -111,3 +111,4 @@ hs -c "hs.reload()"
 ## 개발 문서
 
 구현 구조와 내부 동작은 [CLAUDE.md](/Users/chabh/workspace/space-dock/CLAUDE.md)에 정리한다.
+`./scripts/ignore-apps`로 현재 실행 중인 앱 목록을 보고 도크에서 제외할 앱을 토글할 수 있습니다. 번호를 공백으로 입력하면 `config/ignored_apps.lua`와 런타임 설정이 함께 갱신되고 `sketchybar`가 리로드됩니다.

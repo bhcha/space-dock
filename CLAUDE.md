@@ -212,3 +212,4 @@ hs -c "hs.reload()"
 - AppleScript / 접근성 권한에 민감
 - 런타임 설정과 소스 설정이 어긋날 수 있음
 - 이미지 아이콘 렌더링보다 텍스트/기본 item 렌더링이 더 안정적이었음
+도크에서 항상 제외할 앱은 [ignored_apps.lua](/Users/chabh/workspace/space-dock/config/ignored_apps.lua)에서 관리합니다. 빠른 운영용 CLI는 [scripts/ignore-apps](/Users/chabh/workspace/space-dock/scripts/ignore-apps)이며, 현재 실행 중인 앱 목록에서 번호 선택으로 ignore 상태를 토글하고 저장 후 `sketchybar --reload`를 실행합니다.
