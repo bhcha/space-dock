@@ -12,6 +12,10 @@ local space_apps = {}
 local popup_modes = {}
 local MENU_WIDTH = 120
 
+local function shell_escape(s)
+  return s:gsub("'", "'\\''")
+end
+
 -- 모든 팝업 닫기 + 아이콘 크기 복원
 local function close_all_popups()
   sbar.begin_config()
@@ -111,7 +115,7 @@ for i = 0, MAX_DOCK_ITEMS - 1 do
     item:subscribe("mouse.clicked", function()
       local app_name = dock_app_names[menu_idx]
       if app_name then
-        sbar.exec("~/.config/sketchybar/helpers/activate.sh '" .. prefix .. app_name .. "'")
+        sbar.exec("~/.config/sketchybar/helpers/activate.sh '" .. shell_escape(prefix .. app_name) .. "'")
       end
       close_all_popups()
     end)
@@ -161,7 +165,7 @@ for i = 0, MAX_DOCK_ITEMS - 1 do
 
     if env.BUTTON == "left" then
       close_all_popups()
-      sbar.exec("~/.config/sketchybar/helpers/activate.sh '" .. app_name .. "'")
+      sbar.exec("~/.config/sketchybar/helpers/activate.sh '" .. shell_escape(app_name) .. "'")
       return
     end
 
