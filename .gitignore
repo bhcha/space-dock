@@ -1,0 +1,6 @@
+CLAUDE.md
+GUIDE.md
+config/app_actions.json
+config/ignored_apps.lua
+config/space_labels.lua
+*.log
