@@ -1,77 +1,69 @@
 #!/bin/bash
 INPUT="$1"
 
-# hs 바이너리 경로 탐색
-HS_BIN="$(command -v hs 2>/dev/null)" || HS_BIN=""
-if [ -z "$HS_BIN" ]; then
-  for p in /opt/homebrew/bin/hs /usr/local/bin/hs; do
-    [ -x "$p" ] && HS_BIN="$p" && break
-  done
-fi
-if [ -z "$HS_BIN" ]; then
-  echo "hs not found" >&2
-  exit 1
-fi
-
 # __quit__ 접두사: 앱 종료
 if [[ "$INPUT" == __quit__* ]]; then
   APP_NAME="${INPUT#__quit__}"
-  "$HS_BIN" -c "
-    local app = hs.application.get('$APP_NAME')
-    if app then app:kill() end
-  "
+  osascript -e "
+    tell application \"System Events\"
+      if exists process \"$APP_NAME\" then
+        set bundleID to bundle identifier of process \"$APP_NAME\"
+        tell application id bundleID to quit
+      end if
+    end tell
+  " 2>/dev/null
   exit 0
 fi
 
 # __new__ 접두사: 새 윈도우 열기
 if [[ "$INPUT" == __new__* ]]; then
   APP_NAME="${INPUT#__new__}"
-  "$HS_BIN" -c "
+  hs -c "
     local app = hs.application.get('$APP_NAME')
     if app then
       app:activate()
-      -- Cmd+N으로 새 윈도우 열기 (대부분의 앱에서 동작)
       hs.eventtap.keyStroke({'cmd'}, 'n')
     end
-  "
+  " 2>/dev/null
   exit 0
 fi
 
 # __hide__ 접두사: 앱 숨기기
 if [[ "$INPUT" == __hide__* ]]; then
   APP_NAME="${INPUT#__hide__}"
-  "$HS_BIN" -c "
-    local app = hs.application.get('$APP_NAME')
-    if app then app:hide() end
-  "
+  osascript -e "
+    tell application \"System Events\"
+      if exists process \"$APP_NAME\" then
+        set visible of process \"$APP_NAME\" to false
+      end if
+    end tell
+  " 2>/dev/null
   exit 0
 fi
 
-# 기본: 앱 활성화 (현재 Space의 윈도우만)
+# 기본: 앱 활성화 (최소화 복원 + 윈도우 없으면 새 창)
 APP_NAME="$INPUT"
-"$HS_BIN" -c "
-local app = hs.application.get('$APP_NAME')
-if app then
-  local allWins = app:allWindows()
-  if #allWins == 0 then
-    local bid = app:bundleID()
-    if bid then hs.execute('open -b ' .. bid) end
+osascript -e "
+  tell application \"System Events\"
+    if not (exists process \"$APP_NAME\") then return
+    set bundleID to bundle identifier of process \"$APP_NAME\"
+    set winCount to count of windows of process \"$APP_NAME\"
+  end tell
+
+  if winCount is 0 then
+    do shell script \"open -b \" & quoted form of bundleID
   else
-    -- 현재 화면의 윈도우만 찾아서 활성화
-    local currentScreen = hs.screen.mainScreen()
-    local focused = false
-    for _, w in ipairs(allWins) do
-      if w:isMinimized() then
-        w:unminimize()
-        focused = true
-      elseif w:screen() == currentScreen then
-        w:focus()
-        focused = true
-      end
-    end
-    if not focused then
-      app:activate()
-    end
-  end
-end
-"
+    tell application id bundleID to activate
+    tell application \"System Events\"
+      tell process \"$APP_NAME\"
+        repeat with w in windows
+          try
+            if value of attribute \"AXMinimized\" of w is true then
+              set value of attribute \"AXMinimized\" of w to false
+            end if
+          end try
+        end repeat
+      end tell
+    end tell
+  end if
+" 2>/dev/null

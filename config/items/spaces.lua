@@ -77,6 +77,7 @@ for i = 0, MAX_DOCK_ITEMS - 1 do
   local menu_items = { "new", "hide", "quit" }
   local menu_labels = { new = "새 윈도우", hide = "숨기기", quit = "종료" }
   local menu_label_colors = { new = colors.white, hide = colors.white, quit = 0xffcc6666 }
+  local menu_prefixes = { new = "__new__", hide = "__hide__", quit = "__quit__" }
 
   for _, key in ipairs(menu_items) do
     local item = sbar.add("item", "dock." .. i .. "." .. key, {
@@ -91,7 +92,6 @@ for i = 0, MAX_DOCK_ITEMS - 1 do
         padding_right = 12,
       },
       width = MENU_WIDTH,
-      click_script = "echo noop",
       background = {
         drawing = true,
         color = colors.transparent,
@@ -101,6 +101,7 @@ for i = 0, MAX_DOCK_ITEMS - 1 do
     })
 
     local menu_idx = i
+    local prefix = menu_prefixes[key]
     item:subscribe("mouse.entered", function()
       item:set({ background = { color = colors.bg2 } })
     end)
@@ -108,6 +109,10 @@ for i = 0, MAX_DOCK_ITEMS - 1 do
       item:set({ background = { color = colors.transparent } })
     end)
     item:subscribe("mouse.clicked", function()
+      local app_name = dock_app_names[menu_idx]
+      if app_name then
+        sbar.exec("~/.config/sketchybar/helpers/activate.sh '" .. prefix .. app_name .. "'")
+      end
       close_all_popups()
     end)
   end
@@ -155,6 +160,7 @@ for i = 0, MAX_DOCK_ITEMS - 1 do
     if not app_name then return end
 
     if env.BUTTON == "left" then
+      close_all_popups()
       sbar.exec("~/.config/sketchybar/helpers/activate.sh '" .. app_name .. "'")
       return
     end
@@ -164,24 +170,16 @@ for i = 0, MAX_DOCK_ITEMS - 1 do
       close_all_popups()
       popup_modes[idx] = "menu"
       sbar.set("dock." .. idx .. ".tooltip", { label = { string = app_name } })
-      sbar.set("dock." .. idx .. ".new", {
-        drawing = true,
-        click_script = "~/.config/sketchybar/helpers/activate.sh '__new__" .. app_name .. "'",
-      })
-      sbar.set("dock." .. idx .. ".hide", {
-        drawing = true,
-        click_script = "~/.config/sketchybar/helpers/activate.sh '__hide__" .. app_name .. "'",
-      })
-      sbar.set("dock." .. idx .. ".quit", {
-        drawing = true,
-        click_script = "~/.config/sketchybar/helpers/activate.sh '__quit__" .. app_name .. "'",
-      })
+      sbar.set("dock." .. idx .. ".new", { drawing = true })
+      sbar.set("dock." .. idx .. ".hide", { drawing = true })
+      sbar.set("dock." .. idx .. ".quit", { drawing = true })
       pool[idx]:set({ popup = { drawing = true } })
     end
   end)
 
-  -- 외부 클릭으로 닫기
+  -- 외부 클릭으로 닫기 (메뉴 모드일 때는 유지 — 다른 이벤트에서 닫음)
   pool[i]:subscribe("mouse.exited.global", function()
+    if popup_modes[idx] == "menu" then return end
     popup_modes[idx] = "tooltip"
     pool[idx]:set({ popup = { drawing = false } })
     sbar.animate("tanh", 10, function()
@@ -358,6 +356,7 @@ local function on_front_app_switched(env)
     f:close()
   end
 
+  close_all_popups()
   sbar.begin_config()
   for i, app_name in pairs(dock_app_names) do
     local is_focused = (app_name == focused_app)
