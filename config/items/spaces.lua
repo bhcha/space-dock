@@ -10,6 +10,7 @@ local focused_app = ""
 local current_space = nil
 local space_apps = {}
 local space_app_totals = {}
+local space_versions = {}
 local popup_modes = {}
 local pending_window_counts = {}
 local pending_process_checks = {}
@@ -46,6 +47,7 @@ local function ensure_space_tables(space)
   if not space then return end
   space_apps[space] = space_apps[space] or {}
   space_app_totals[space] = space_app_totals[space] or {}
+  space_versions[space] = space_versions[space] or 0
 end
 
 local function cached_window_count(space, app_name, visible_count)
@@ -58,10 +60,35 @@ local function cached_window_count(space, app_name, visible_count)
   return total
 end
 
+local function bump_space_version(space)
+  ensure_space_tables(space)
+  space_versions[space] = (space_versions[space] or 0) + 1
+  return space_versions[space]
+end
+
+local function current_space_version(space)
+  ensure_space_tables(space)
+  return space_versions[space]
+end
+
+local function icon_color_for_app(app_name)
+  local is_focused = (app_name == focused_app)
+  local visible_count = current_space and space_apps[current_space] and space_apps[current_space][app_name] or nil
+
+  if is_focused then
+    return colors.highlight
+  end
+  if visible_count and visible_count > 0 then
+    return colors.white
+  end
+  return colors.grey
+end
+
 local function refresh_process_window_count(space, app_name, fallback_count)
   if not space or not app_name or ignored_apps[app_name] then return end
 
   ensure_space_tables(space)
+  local version = current_space_version(space)
 
   local key = tostring(space) .. ":" .. app_name
   if pending_window_counts[key] then return end
@@ -70,6 +97,7 @@ local function refresh_process_window_count(space, app_name, fallback_count)
   sbar.exec(count_windows_command(app_name), function(result, exit_code)
     pending_window_counts[key] = nil
     if exit_code ~= 0 then return end
+    if current_space_version(space) ~= version then return end
 
     local count = tonumber((result or ""):gsub("%s+", "")) or 0
     local total = math.max(count, fallback_count or 0)
@@ -91,12 +119,15 @@ end
 local function verify_process_still_running(space, app_name)
   if not space or not app_name or ignored_apps[app_name] then return end
 
+  ensure_space_tables(space)
+  local version = current_space_version(space)
   local key = tostring(space) .. ":" .. app_name
   if pending_process_checks[key] then return end
   pending_process_checks[key] = true
 
   sbar.exec(process_exists_command(app_name), function(result, exit_code)
     pending_process_checks[key] = nil
+    if current_space_version(space) ~= version then return end
 
     local running = exit_code == 0 and (result or ""):gsub("%s+", "") == "true"
     local apps = space_apps[space]
@@ -346,7 +377,6 @@ render_dock = function()
   for _, app in ipairs(active) do
     local app_name = app.name
     local icon = app_icons[app_name]
-    local is_focused = (app_name == focused_app)
     local total_count = cached_window_count(current_space, app_name, app.count)
 
     pool[index]:set({
@@ -354,7 +384,7 @@ render_dock = function()
       icon = {
         string = icon,
         font = { family = "sketchybar-app-font", style = "Regular", size = 32.0 },
-        color = is_focused and colors.highlight or colors.white,
+        color = icon_color_for_app(app_name),
         padding_left = 8,
         padding_right = 8,
       },
@@ -379,14 +409,13 @@ render_dock = function()
   -- 최소화 앱
   for _, app_name in ipairs(minimized) do
     local icon = app_icons[app_name]
-    local is_focused = (app_name == focused_app)
     local total_count = cached_window_count(current_space, app_name, 0)
 
     pool[index]:set({
       drawing = true,
       icon = {
         string = icon,
-        color = is_focused and colors.highlight or colors.grey,
+        color = icon_color_for_app(app_name),
       },
       label = { drawing = false },
       background = {
@@ -414,6 +443,7 @@ local function on_space_windows_change(env)
   local new_apps = env.INFO.apps
 
   ensure_space_tables(space)
+  bump_space_version(space)
 
   local merged = {}
   for app_name, count in pairs(new_apps) do
@@ -471,10 +501,9 @@ local function on_front_app_switched(env)
   close_all_popups()
   sbar.begin_config()
   for i, app_name in pairs(dock_app_names) do
-    local is_focused = (app_name == focused_app)
     pool[i]:set({
-      icon = { color = is_focused and colors.highlight or colors.white },
-      background = { color = is_focused and colors.bg2 or colors.transparent },
+      icon = { color = icon_color_for_app(app_name) },
+      background = { color = (app_name == focused_app) and colors.bg2 or colors.transparent },
     })
   end
   sbar.end_config()

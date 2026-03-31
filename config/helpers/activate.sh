@@ -1,4 +1,5 @@
 #!/bin/bash
+set -euo pipefail
 INPUT="$1"
 
 # __quit__ 접두사: 앱 종료
@@ -19,12 +20,13 @@ fi
 if [[ "$INPUT" == __new__* ]]; then
   APP_NAME="${INPUT#__new__}"
   hs -c "
-    local app = hs.application.get('$APP_NAME')
+    local app_name = ...
+    local app = hs.application.get(app_name)
     if app then
       app:activate()
       hs.eventtap.keyStroke({'cmd'}, 'n')
     end
-  " 2>/dev/null
+  " -- "$APP_NAME" 2>/dev/null
   exit 0
 fi
 
