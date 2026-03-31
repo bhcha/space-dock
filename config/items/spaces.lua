@@ -10,7 +10,7 @@ local focused_app = ""
 local current_space = nil
 local space_apps = {}
 local popup_modes = {}
-local MENU_WIDTH = 90
+local MENU_WIDTH = 120
 
 -- 모든 팝업 닫기 + 아이콘 크기 복원
 local function close_all_popups()
@@ -295,25 +295,15 @@ local function render_dock()
   sbar.end_config()
 end
 
--- 앱이 실행 중이지만 보이는 윈도우가 없는지 확인 (최소화 판별)
-local function is_running_no_visible(app_name)
-  -- 프로세스 존재 확인
-  local cmd_exists = "osascript -e 'tell application \"System Events\" to exists process \"" .. app_name .. "\"' 2>/dev/null"
-  local h1 = io.popen(cmd_exists)
-  if not h1 then return "quit" end
-  local exists = h1:read("*a"):gsub("%s+", "")
-  h1:close()
-  if exists ~= "true" then return "quit" end
-
-  -- 보이는 윈도우 확인
-  local cmd_visible = "osascript -e 'tell application \"System Events\" to tell process \"" .. app_name .. "\" to return count of (windows whose value of attribute \"AXMinimized\" is false)' 2>/dev/null"
-  local h2 = io.popen(cmd_visible)
-  if not h2 then return "hidden" end
-  local count_str = h2:read("*a"):gsub("%s+", "")
-  h2:close()
-  local count = tonumber(count_str) or 0
-  if count == 0 then return "hidden" end
-  return "visible"
+-- 앱 프로세스가 실행 중인지 확인 (최소화/닫기/종료 판별)
+-- AXMinimized는 Electron 앱에서 신뢰 불가하므로 프로세스 존재만 확인
+local function is_process_running(app_name)
+  local cmd = "osascript -e 'tell application \"System Events\" to exists process \"" .. app_name .. "\"' 2>/dev/null"
+  local h = io.popen(cmd)
+  if not h then return false end
+  local result = h:read("*a"):gsub("%s+", "")
+  h:close()
+  return result == "true"
 end
 
 local function on_space_windows_change(env)
@@ -330,13 +320,10 @@ local function on_space_windows_change(env)
   for app_name, count in pairs(new_apps) do
     merged[app_name] = count
   end
-  -- 기존 앱 중 사라진 것: 실행 중이지만 보이는 윈도우 없으면 최소화 (유지)
+  -- 기존 앱 중 사라진 것: 프로세스가 살아있으면 유지 (최소화/숨김), 종료됐으면 제거
   for app_name, _ in pairs(space_apps[space]) do
-    if not merged[app_name] then
-      local state = is_running_no_visible(app_name)
-      if state == "hidden" then
-        merged[app_name] = 0  -- 최소화 상태
-      end
+    if not merged[app_name] and is_process_running(app_name) then
+      merged[app_name] = 0  -- 최소화/숨김 상태
     end
   end
 
