@@ -16,6 +16,21 @@ local function shell_escape(s)
   return s:gsub("'", "'\\''")
 end
 
+local function applescript_escape(s)
+  return s:gsub("\\", "\\\\"):gsub('"', '\\"')
+end
+
+local function get_process_window_count(app_name)
+  local script = 'tell application "System Events" to count windows of process "' ..
+    applescript_escape(app_name) .. '"'
+  local cmd = "osascript -e '" .. shell_escape(script) .. "' 2>/dev/null"
+  local h = io.popen(cmd)
+  if not h then return 0 end
+  local result = h:read("*a"):gsub("%s+", "")
+  h:close()
+  return tonumber(result) or 0
+end
+
 -- 모든 팝업 닫기 + 아이콘 크기 복원
 local function close_all_popups()
   sbar.begin_config()
@@ -241,6 +256,7 @@ local function render_dock()
     local app_name = app.name
     local icon = app_icons[app_name]
     local is_focused = (app_name == focused_app)
+    local total_count = math.max(app.count, get_process_window_count(app_name))
 
     pool[index]:set({
       drawing = true,
@@ -257,7 +273,7 @@ local function render_dock()
       },
     })
     dock_app_names[index] = app_name
-    dock_app_counts[index] = app.count
+    dock_app_counts[index] = total_count
     index = index + 1
   end
 
@@ -272,6 +288,7 @@ local function render_dock()
   for _, app_name in ipairs(minimized) do
     local icon = app_icons[app_name]
     local is_focused = (app_name == focused_app)
+    local total_count = get_process_window_count(app_name)
 
     pool[index]:set({
       drawing = true,
@@ -285,7 +302,7 @@ local function render_dock()
       },
     })
     dock_app_names[index] = app_name
-    dock_app_counts[index] = 0
+    dock_app_counts[index] = total_count
     index = index + 1
   end
 
