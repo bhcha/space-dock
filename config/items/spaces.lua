@@ -240,8 +240,6 @@ local function render_dock()
     local icon = app_icons[app_name]
     local is_focused = (app_name == focused_app)
 
-    local show_count = app.count > 1
-
     pool[index]:set({
       drawing = true,
       icon = {
@@ -251,23 +249,7 @@ local function render_dock()
         padding_left = 8,
         padding_right = 8,
       },
-      label = {
-        drawing = show_count,
-        string = show_count and tostring(app.count) or "",
-        font = { family = "SF Pro", style = "Heavy", size = 9.0 },
-        color = colors.white,
-        width = show_count and 14 or 0,
-        align = "center",
-        padding_left = -20,
-        padding_right = 0,
-        y_offset = 14,
-        background = {
-          drawing = show_count,
-          color = 0xffff3b30,
-          corner_radius = 7,
-          height = 14,
-        },
-      },
+      label = { drawing = false },
       background = {
         color = is_focused and colors.bg2 or colors.transparent,
       },
