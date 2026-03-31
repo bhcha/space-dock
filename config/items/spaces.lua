@@ -614,7 +614,7 @@ space_watcher:subscribe("space_windows_change", on_space_windows_change)
 space_watcher:subscribe("space_change", function(env)
   on_space_change(env)
   if current_space then
-    local current_label = space_labels[current_space] or "미지정"
+    local current_label = space_labels[current_space] or "Untitled"
     space_num:set({
       drawing = true,
       icon = { string = tostring(current_space) },
