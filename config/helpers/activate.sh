@@ -35,20 +35,31 @@ if [[ "$INPUT" == __hide__* ]]; then
   exit 0
 fi
 
-# 기본: 앱 활성화
+# 기본: 앱 활성화 (현재 Space의 윈도우만)
 APP_NAME="$INPUT"
 /opt/homebrew/bin/hs -c "
 local app = hs.application.get('$APP_NAME')
 if app then
-  local wins = app:allWindows()
-  if #wins == 0 then
+  local allWins = app:allWindows()
+  if #allWins == 0 then
     local bid = app:bundleID()
     if bid then hs.execute('open -b ' .. bid) end
   else
-    for _, w in ipairs(wins) do
-      if w:isMinimized() then w:unminimize() end
+    -- 현재 화면의 윈도우만 찾아서 활성화
+    local currentScreen = hs.screen.mainScreen()
+    local focused = false
+    for _, w in ipairs(allWins) do
+      if w:isMinimized() then
+        w:unminimize()
+        focused = true
+      elseif w:screen() == currentScreen then
+        w:focus()
+        focused = true
+      end
     end
-    app:activate()
+    if not focused then
+      app:activate()
+    end
   end
 end
 "
