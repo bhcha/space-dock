@@ -11,6 +11,20 @@ if [[ "$INPUT" == __quit__* ]]; then
   exit 0
 fi
 
+# __new__ 접두사: 새 윈도우 열기
+if [[ "$INPUT" == __new__* ]]; then
+  APP_NAME="${INPUT#__new__}"
+  /opt/homebrew/bin/hs -c "
+    local app = hs.application.get('$APP_NAME')
+    if app then
+      app:activate()
+      -- Cmd+N으로 새 윈도우 열기 (대부분의 앱에서 동작)
+      hs.eventtap.keyStroke({'cmd'}, 'n')
+    end
+  "
+  exit 0
+fi
+
 # __hide__ 접두사: 앱 숨기기
 if [[ "$INPUT" == __hide__* ]]; then
   APP_NAME="${INPUT#__hide__}"

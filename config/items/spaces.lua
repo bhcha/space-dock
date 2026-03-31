@@ -71,6 +71,25 @@ for i = 0, MAX_DOCK_ITEMS - 1 do
     },
   })
 
+  sbar.add("item", "dock." .. i .. ".new", {
+    position = "popup.dock." .. i,
+    drawing = false,
+    icon = { drawing = false },
+    label = {
+      string = "새 윈도우",
+      font = { family = "SF Pro", style = "Regular", size = 12.0 },
+      color = colors.white,
+      padding_left = 8,
+      padding_right = 8,
+    },
+    background = {
+      drawing = true,
+      color = colors.bg2,
+      corner_radius = 6,
+      height = 24,
+    },
+  })
+
   local hide_item = sbar.add("item", "dock." .. i .. ".hide", {
     position = "popup.dock." .. i,
     drawing = false,
@@ -100,6 +119,7 @@ for i = 0, MAX_DOCK_ITEMS - 1 do
     if popup_mode == "menu" then return end
     popup_mode = "tooltip"
     sbar.set("dock." .. idx .. ".tooltip", { label = { string = app_name } })
+    sbar.set("dock." .. idx .. ".new", { drawing = false })
     sbar.set("dock." .. idx .. ".quit", { drawing = false })
     sbar.set("dock." .. idx .. ".hide", { drawing = false })
     pool[idx]:set({ popup = { drawing = true } })
@@ -123,6 +143,10 @@ for i = 0, MAX_DOCK_ITEMS - 1 do
       if not app_name then return end
       popup_mode = "menu"
       sbar.set("dock." .. idx .. ".tooltip", { label = { string = app_name } })
+      sbar.set("dock." .. idx .. ".new", {
+        drawing = true,
+        click_script = "~/.config/sketchybar/helpers/activate.sh '__new__" .. app_name .. "'",
+      })
       sbar.set("dock." .. idx .. ".quit", {
         drawing = true,
         click_script = "~/.config/sketchybar/helpers/activate.sh '__quit__" .. app_name .. "'",
@@ -262,13 +286,14 @@ local function render_dock()
   sbar.end_config()
 end
 
-local function is_app_running(app_name)
-  local cmd = '/opt/homebrew/bin/hs -c "return hs.application.get(\'' .. app_name .. '\') ~= nil and \'yes\' or \'no\'"'
+-- 앱이 실행 중이지만 보이는 윈도우가 없는지 확인 (최소화 판별)
+local function is_running_no_visible(app_name)
+  local cmd = "/opt/homebrew/bin/hs -c \"local app = hs.application.get('" .. app_name .. "'); if not app then return 'quit' end; if #app:visibleWindows() == 0 then return 'hidden' end; return 'visible'\""
   local handle = io.popen(cmd)
-  if not handle then return false end
+  if not handle then return "quit" end
   local result = handle:read("*a"):gsub("%s+", "")
   handle:close()
-  return result == "yes"
+  return result
 end
 
 local function on_space_windows_change(env)
@@ -285,9 +310,13 @@ local function on_space_windows_change(env)
   for app_name, count in pairs(new_apps) do
     merged[app_name] = count
   end
+  -- 기존 앱 중 사라진 것: 실행 중이지만 보이는 윈도우 없으면 최소화 (유지)
   for app_name, _ in pairs(space_apps[space]) do
-    if not merged[app_name] and is_app_running(app_name) then
-      merged[app_name] = 0
+    if not merged[app_name] then
+      local state = is_running_no_visible(app_name)
+      if state == "hidden" then
+        merged[app_name] = 0  -- 최소화 상태
+      end
     end
   end
 
