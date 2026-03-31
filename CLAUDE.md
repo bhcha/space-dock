@@ -1,99 +1,214 @@
-# Space Dock
+# Space Dock Developer Notes
 
-macOS Space별 앱 아이콘 Dock. SketchyBar + Hammerspoon 기반.
+이 문서는 현재 코드 기준 개발자용 구조/구현 문서다.
 
-## 기술 스택
+## 아키텍처
 
-| 도구 | 역할 | 설정 경로 |
-|------|------|----------|
-| **SketchyBar** | 하단 바 (앱 아이콘 표시) | `~/.config/sketchybar/` |
-| **SbarLua** | SketchyBar Lua 바인딩 | `~/.local/share/sketchybar_lua/` |
-| **Hammerspoon** | 윈도우 스냅 + 앱 활성화/종료/최소화 판별 | `~/.hammerspoon/init.lua` |
-| **sketchybar-app-font** | 앱 아이콘 폰트 | `~/Library/Fonts/sketchybar-app-font.ttf` |
+현재 구현은 아래 조합으로 동작한다.
 
-## 설정 파일 구조
+- SketchyBar: 바, 이벤트, 렌더링
+- SbarLua: Lua 설정 엔트리포인트
+- AppleScript / System Events: 앱 활성화, 숨김, 종료, 창 개수 조회
+- Hammerspoon: 창 스냅, `새 윈도우` 보조
 
-```
-~/.config/sketchybar/
-├── sketchybarrc          # 엔트리포인트 (Lua)
-├── init.lua              # bar, items 로드
-├── bar.lua               # 바 외관 (position=bottom, height=48)
-├── colors.lua            # 색상 팔레트
+## 소스 구조
+
+```text
+config/
+├── sketchybarrc
+├── init.lua
+├── bar.lua
+├── colors.lua
+├── space_labels.lua
 ├── items/
-│   ├── init.lua          # 아이템 로더
-│   └── spaces.lua        # 핵심 로직 (Space별 앱 표시)
+│   ├── init.lua
+│   └── spaces.lua
 └── helpers/
-    ├── activate.sh       # 앱 활성화/종료/숨기기/새윈도우
-    └── app_icons.lua     # 앱 이름 → 아이콘 매핑
-
-~/.hammerspoon/
-└── init.lua              # 윈도우 스냅 (ctrl+alt+방향키)
+    ├── activate.sh
+    ├── app_icons.lua
+    └── set_space_label.sh
 ```
 
-## 현재 기능
+## 런타임 구조
 
-### 핵심
-- 현재 Space에서 실행 중인 앱 아이콘만 하단 바에 표시
-- Space 전환 시 아이콘 자동 갱신 (아이템 풀 방식, 깜빡임 없음)
-- 포커스된 앱 하이라이트 (파란색)
-- 최소화된 앱 회색 표시 + 구분선
-- 닫기/종료된 앱은 바에서 제거
+```text
+~/.config/sketchybar/
+~/.hammerspoon/init.lua
+~/.local/share/sketchybar_lua/
+```
 
-### 클릭/메뉴
-- **좌클릭**: 앱 활성화 (현재 Space 윈도우만 포커스, 최소화 복원, 윈도우 없으면 새 윈도우 생성)
-- **우클릭**: 팝업 메뉴 (새 윈도우 / 숨기기 / 종료) — 호버 효과, 클릭 시 자동 닫힘, 중복 팝업 방지
-- activate.sh 접두사: `__new__`, `__quit__`, `__hide__`
+`setup.sh`는 현재 소스 디렉토리를 `~/.config/sketchybar/.space_dock_source`에 기록한다.  
+`set_space_label.sh`는 이 값을 사용해 가능하면 소스와 런타임 `space_labels.lua`를 같이 갱신한다.
 
-### UI
-- **Space 번호**: 바 왼쪽에 표시
-- **호버 툴팁**: 마우스 올리면 앱 이름 popup 표시
-- **호버 확대**: 아이콘 32→42pt 애니메이션
-- **윈도우 개수**: 2개 이상이면 호버 툴팁에 `앱이름 (N)` 형식으로 표시
+## 핵심 파일
 
-### 윈도우 관리 (Hammerspoon)
-- `ctrl+alt+←`: 왼쪽 절반
-- `ctrl+alt+→`: 오른쪽 절반
-- `ctrl+alt+↑`: 최대화
-- 하단 48px gap 확보
+### `config/items/spaces.lua`
 
-## macOS 설정 변경사항
+핵심 상태와 렌더링 로직.
 
-- Dock 자동숨김 + autohide-delay 1000초 (사실상 안 뜸)
+주요 책임:
+
+- Dock 아이템 풀 생성
+- hover 툴팁 / 확대 애니메이션
+- 좌클릭 / 우클릭 메뉴
+- Space별 앱 목록 병합
+- 최소화/숨김 창 개수 보정
+- 포커스 앱 하이라이트
+- 왼쪽 Space 배지 렌더링
+
+핵심 상태:
+
+- `dock_app_names`
+- `dock_app_counts`
+- `current_space`
+- `space_apps`
+- `focused_app`
+- `popup_modes`
+
+### `config/helpers/activate.sh`
+
+앱 제어 스크립트.
+
+- 기본: AppleScript로 앱 활성화, 최소화 복원
+- `__quit__`: 종료
+- `__hide__`: 숨기기
+- `__new__`: `hs -c` 기반 새 윈도우
+
+### `config/helpers/set_space_label.sh`
+
+Space 라벨 편집 스크립트.
+
+- AppleScript dialog 표시
+- `space_labels.lua` 업데이트
+- SketchyBar 리로드
+
+### `config/helpers/app_icons.lua`
+
+앱 이름 → `sketchybar-app-font` 아이콘 매핑.
+
+특징:
+
+- 영문/한국어 앱 이름 일부 포함
+- 미등록 앱은 `:default:`로 fallback
+
+### `config/space_labels.lua`
+
+수동 Space 라벨 데이터.
+
+예:
+
+```lua
+return {
+  [1] = "작업",
+  [2] = "브라우징",
+}
+```
+
+## 이벤트 흐름
+
+### `space_windows_change`
+
+- 앱 목록 수신
+- 기존 Space 상태와 병합
+- 사라진 앱은 프로세스가 아직 살아 있으면 `0`개 창 상태로 유지
+- 현재 Space면 `render_dock()` 호출
+
+### `space_change`
+
+- 현재 구현은 `display-1` 값을 현재 Space로 사용
+- `space_num` 배지 갱신
+
+### `front_app_switched`
+
+- `focused_app` 갱신
+- 현재 Dock에서 포커스 색상 업데이트
+- 시스템성 예외 앱은 무시
+
+## 창 개수 보정
+
+hover 툴팁의 `(N)`은 `space_windows_change` 값만 쓰지 않는다.
+
+보정 방식:
+
+- `get_process_window_count(app_name)` 호출
+- `System Events`로 실제 창 수 조회
+- `math.max(space_event_count, process_window_count)` 사용
+
+이유:
+
+- 최소화/숨김 창이 있어도 개수를 유지해야 함
+- Electron 계열 앱의 최소화 판별이 불안정함
+
+## 예외 앱 처리
+
+`ignored_apps`:
+
+- `System Events`
+- `시스템 이벤트`
+- `Flameshot`
+- `flameshot`
+
+적용 위치:
+
+- 렌더링 제외
+- Space 병합 제외
+- 포커스 하이라이트 제외
+
+## UI 구조
+
+### 왼쪽 Space 배지
+
+- `space_num` 단일 item
+- `space_badge` bracket 배경
+- 현재 연필 아이콘은 제거됨
+- 배지 클릭 시 라벨 편집
+
+### 가운데 Dock
+
+- `dock.0` ~ `dock.29`
+- `dock.N.tooltip`
+- `dock.N.new`
+- `dock.N.hide`
+- `dock.N.quit`
+- `dock.sep`
+
+## 설치 스크립트 메모
+
+`setup.sh`는:
+
+- `sketchybar`, `lua`, `Hammerspoon` 설치
+- app font 설치
+- SbarLua 빌드
+- 설정 복사
+- Hammerspoon CLI 상태 확인
+- Dock 자동 숨김 설정
+- SketchyBar 서비스 시작
+
+주의:
+
+- 현재 핵심 활성화는 AppleScript 기반이지만 `새 윈도우`는 `hs` CLI 의존
+- 따라서 설치 검증과 런타임 의존성이 완전히 일치하진 않음
 
 ## 디버깅
 
-### 로그 파일
-| 파일 | 내용 |
-|------|------|
-| `/tmp/sketchybar_click.log` | 클릭 이벤트, Space 전환, 포커스 변경 (현재 활성화됨) |
+로그:
 
-### 주요 디버깅 명령
+- `/tmp/sketchybar_click.log`
+
+자주 쓰는 명령:
+
 ```bash
-# 바 상태 확인
 sketchybar --query bar
-
-# 특정 아이템 확인
+sketchybar --query space_num
 sketchybar --query dock.0
-
-# 모든 dock 아이템 목록
-sketchybar --query bar | python3 -c "import sys,json;[print(i) for i in json.load(sys.stdin).get('items',[]) if i.startswith('dock.')]"
-
-# SketchyBar 리로드
 sketchybar --reload
-
-# Hammerspoon 리로드
 hs -c "hs.reload()"
-
-# 앱 윈도우 상태 확인
-hs -c "local app = hs.application.get('앱이름'); if app then print('visible:', #app:visibleWindows(), 'all:', #app:allWindows()) end"
 ```
 
-## 알려진 이슈
+## 현재 제약
 
-- **우클릭 시 가끔 다른 Space로 전환됨**: 옵시디언 등에서 간헐 발생. `/tmp/sketchybar_click.log`로 추적 중.
-- **Electron 앱 `isMinimized()` 신뢰 불가**: `visibleWindows()` 비교 방식으로 우회.
-- **한국어 앱 이름**: `space_windows_change`가 한국어 이름(메모, 미리보기 등)을 줌. `app_icons.lua`에 매핑 필요.
-
-## 프로젝트 디렉토리
-
-`config/` 폴더에 모든 설정 파일의 복사본을 유지한다. 변경 시 `~/.config/sketchybar/`와 `config/` 양쪽 동기화 필요.
+- `display-1` 기준 Space 판별
+- `hs` CLI 없으면 `새 윈도우` 기능 불완전
+- AppleScript / 접근성 권한에 민감
+- 런타임 설정과 소스 설정이 어긋날 수 있음
+- 이미지 아이콘 렌더링보다 텍스트/기본 item 렌더링이 더 안정적이었음

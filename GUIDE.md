@@ -1,195 +1,113 @@
-# Space Dock — macOS 데스크탑별 Dock 구현 가이드
+# Space Dock
 
-## 목표
+macOS Space별 앱 아이콘 Dock.
 
-macOS Mission Control의 데스크탑(Space)별로 **현재 Space에서 실행 중인 앱 아이콘만** 표시하는 Dock을 구현한다.
+이 문서는 사용자 기준 설치, 사용, 운영 방법만 다룬다.
 
----
+## 기능
 
-## 기술 스택
+- 현재 Space의 앱만 하단 Dock에 표시
+- 앱 hover 시 이름과 창 개수 표시
+- 좌클릭으로 앱 활성화
+- 우클릭 메뉴
+  - 새 윈도우
+  - 숨기기
+  - 종료
+- 왼쪽 Space 배지 표시
+  - 번호 + 수동 라벨
+  - 클릭해서 라벨 수정
+- 창 스냅 단축키
+  - `ctrl+alt+←`
+  - `ctrl+alt+→`
+  - `ctrl+alt+↑`
 
-| 도구 | 역할 | 필수 여부 |
-|------|------|----------|
-| **SketchyBar** | 커스텀 바 (Dock 대체) | 필수 |
-| **sketchybar-app-font** | 앱 아이콘 폰트 | 권장 |
-| **yabai** 또는 **AeroSpace** | Space 클릭 전환 | 선택 |
+## 요구사항
 
-### 왜 SketchyBar인가?
-
-- macOS Ventura(13.0)부터 **`space_windows_change`** 내장 이벤트로 yabai 없이 Space별 앱 감지 가능
-- `position=bottom`으로 하단 Dock 위치에 배치 가능
-- 앱 아이콘 표시, 클릭-포커스 모두 지원
-- 오픈소스, 무료
-
----
-
-## 핵심 개념
-
-### SketchyBar 내장 이벤트 (yabai 불필요)
-
-| 이벤트 | 발생 시점 | `$INFO` 데이터 |
-|--------|----------|----------------|
-| `space_change` | Space 이동 시 | 활성 Space 정보 (JSON) |
-| `space_windows_change` | Space 내 창 생성/소멸 시 | `{ "space": 1, "apps": { "Safari": 2, "Terminal": 1 } }` |
-| `front_app_switched` | 포커스 앱 변경 시 | 앱 이름 문자열 |
-
-### 동작 흐름
-
-```
-[사용자 Space 이동 or 앱 실행/종료]
-        │
-        ▼
-SketchyBar 이벤트 발생 (space_windows_change)
-        │
-        ▼
-스크립트가 $INFO에서 현재 Space의 앱 목록 파싱
-        │
-        ▼
-해당 앱들의 아이콘만 바에 표시
-(다른 Space의 앱은 표시하지 않음)
-```
-
----
+- macOS Ventura 13 이상 권장
+- Homebrew
+- Xcode Command Line Tools
+- Hammerspoon 접근성 권한
 
 ## 설치
 
-### 1. SketchyBar
+```bash
+./setup.sh
+```
+
+설치 스크립트가 수행하는 작업:
+
+- `sketchybar`, `lua` 설치
+- `Hammerspoon` 설치
+- `sketchybar-app-font` 설치
+- `SbarLua` 빌드
+- 설정 파일을 `~/.config/sketchybar/`에 복사
+- Hammerspoon 설정을 `~/.hammerspoon/init.lua`로 복사
+- macOS Dock 자동 숨김 설정
+- SketchyBar 서비스 시작
+
+주의:
+
+- `새 윈도우` 기능은 `hs` CLI가 있어야 가장 안정적이다.
+- 설치 중 `hs` CLI가 없다는 메시지가 나오면 Hammerspoon 메뉴에서 `Install CLI`를 실행하면 된다.
+
+## 사용
+
+### Dock
+
+- hover: 앱 이름 표시
+- hover 시 `(N)`: 해당 앱 창 개수
+- 좌클릭: 앱 활성화
+- 우클릭: 메뉴 열기
+
+### Space 배지
+
+- 왼쪽 배지를 클릭하면 현재 Space 라벨을 수정할 수 있다.
+- 라벨 데이터는 `config/space_labels.lua`와 `~/.config/sketchybar/space_labels.lua`에 저장된다.
+
+### 창 스냅
+
+- `ctrl+alt+←`: 왼쪽 절반
+- `ctrl+alt+→`: 오른쪽 절반
+- `ctrl+alt+↑`: 최대화
+
+## 자주 쓰는 명령
 
 ```bash
-brew tap FelixKratz/formulae
-brew install sketchybar
+sketchybar --reload
+sketchybar --query bar
+sketchybar --query space_num
+sketchybar --query dock.0
+tail -f /tmp/sketchybar_click.log
 ```
 
-### 2. sketchybar-app-font (앱 아이콘)
+Hammerspoon 리로드:
 
 ```bash
-curl -L https://github.com/kvndrsslr/sketchybar-app-font/releases/download/v2.0.28/sketchybar-app-font.ttf -o $HOME/Library/Fonts/sketchybar-app-font.ttf
+hs -c "hs.reload()"
 ```
 
-### 3. 서비스 시작
+## 운영 스크립트
 
-```bash
-brew services start sketchybar
-```
+- `setup.sh`: 설치
+- `restore.sh`: Dock/설정 복원
+- `uninstall.sh`: 설정 제거
 
-설정 파일 위치: `~/.config/sketchybar/sketchybarrc`
+## 문제 해결
 
----
+### 배지가 `?`로 보일 때
 
-## 구현 가이드
+리로드 직후 Space 이벤트를 아직 못 받으면 잠깐 `?`로 보일 수 있다. 보통 Space 이동이나 포커스 변경 후 정상화된다.
 
-### 설정 파일 구조
+### `새 윈도우`가 안 될 때
 
-```
-~/.config/sketchybar/
-├── sketchybarrc          # 메인 설정
-├── plugins/
-│   ├── space_apps.sh     # Space별 앱 아이콘 표시 스크립트
-│   └── app_click.sh      # 앱 클릭 시 포커스 전환
-└── items/
-    └── spaces.sh         # Space 아이템 정의
-```
+- Hammerspoon 접근성 권한 확인
+- `hs` CLI 설치 여부 확인
+- 앱이 `Cmd+N`을 지원하는지 확인
 
-### 바 기본 설정 (하단 Dock 스타일)
+### 특정 앱이 Dock에 남을 때
 
-```bash
-# sketchybarrc
-sketchybar --bar \
-    position=bottom \
-    height=48 \
-    color=0xff1e1e2e \
-    shadow=on \
-    sticky=on
-```
+보조 앱이나 시스템 앱은 코드에서 예외 처리할 수 있다. 현재 `System Events`, `Flameshot`은 기본 제외 대상이다.
 
-### Space별 앱 아이콘 표시
+## 개발 문서
 
-`space_windows_change` 이벤트를 구독하여 현재 Space의 앱만 표시:
-
-```bash
-# plugins/space_apps.sh
-#!/bin/bash
-
-# $INFO 예시: { "space": 1, "apps": { "Safari": 2, "Terminal": 1 } }
-CURRENT_APPS=$(echo "$INFO" | jq -r '.apps | keys[]')
-
-# 기존 아이템 제거 후 현재 Space 앱만 추가
-sketchybar --remove '/app\..*/'
-
-INDEX=0
-while IFS= read -r APP; do
-    [ -z "$APP" ] && continue
-    sketchybar --add item "app.$INDEX" center \
-        --set "app.$INDEX" \
-            icon.font="sketchybar-app-font:Regular:32.0" \
-            icon="$APP" \
-            image="app.$APP" \
-            image.scale=0.8 \
-            click_script="open -a '$APP'"
-    INDEX=$((INDEX + 1))
-done <<< "$CURRENT_APPS"
-```
-
-### 이벤트 구독
-
-```bash
-# sketchybarrc에 추가
-sketchybar --add event space_apps_change space_windows_change
-sketchybar --add item space_apps center \
-    --subscribe space_apps space_windows_change space_change \
-    --set space_apps script="~/.config/sketchybar/plugins/space_apps.sh"
-```
-
----
-
-## SketchyBar 기능 범위
-
-### 가능한 것
-
-| 기능 | 구현 방법 |
-|------|----------|
-| 현재 Space 실행 앱만 표시 | `space_windows_change` 이벤트 (내장) |
-| 앱 실행/종료 시 자동 반영 | 동일 이벤트 자동 발생 |
-| 앱 아이콘 표시 | `image=app.AppName` 또는 app-font |
-| 아이콘 클릭 → 앱 포커스 | `click_script="open -a 'AppName'"` |
-| 하단 바 배치 | `position=bottom` |
-| 포커스된 앱 하이라이트 | `front_app_switched` 이벤트 구독 |
-| 마우스 호버 효과 | `mouse.entered` / `mouse.exited` 이벤트 |
-| 팝업 메뉴 | `popup` 기능 내장 |
-| 애니메이션 | 내장 애니메이션 시스템 |
-
-### 불가능한 것
-
-| 기능 | 이유 |
-|------|------|
-| 드래그앤드롭 아이콘 재배치 | 미지원 |
-| 우클릭 네이티브 컨텍스트 메뉴 | Dock 수준 메뉴 불가 |
-| Space 번호 클릭으로 Space 전환 | macOS 공개 API 없음 (yabai/AeroSpace 필요) |
-| Dock의 최소화 윈도우 복원 | 미지원 |
-
----
-
-## 참고 자료
-
-| 자료 | URL |
-|------|-----|
-| SketchyBar GitHub | https://github.com/FelixKratz/SketchyBar |
-| SketchyBar 공식 문서 | https://felixkratz.github.io/SketchyBar |
-| Felix Kratz dotfiles (참고 설정) | https://github.com/FelixKratz/dotfiles |
-| sketchybar-app-font | https://github.com/kvndrsslr/sketchybar-app-font |
-| yabai (선택) | https://github.com/koekeishiya/yabai |
-| AeroSpace (선택, SIP 불필요) | https://github.com/nikitabobko/AeroSpace |
-
-### 참고 이슈/토론
-
-- [#435 Native Window Events](https://github.com/FelixKratz/SketchyBar/issues/435) — `space_windows_change` 구현
-- [#287 yabai 없이 동작하는가?](https://github.com/FelixKratz/SketchyBar/discussions/287) — 단독 동작 확인
-- [#547 Dock 대체 가능한가?](https://github.com/FelixKratz/SketchyBar/discussions/547) — Dock 대체 논의
-
----
-
-## 시스템 요구사항
-
-- **macOS Ventura (13.0) 이상** — `space_windows_change` 이벤트 필요
-- Homebrew
-- SIP 변경 불필요 (SketchyBar 단독 사용 시)
+구현 구조와 내부 동작은 [CLAUDE.md](/Users/chabh/workspace/space-dock/CLAUDE.md)에 정리한다.

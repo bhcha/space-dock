@@ -1,6 +1,6 @@
 local colors = require("colors")
 local app_icons = require("helpers.app_icons")
-
+local space_labels = require("space_labels")
 local MAX_DOCK_ITEMS = 30
 local pool = {}
 local sep_item = nil
@@ -11,6 +11,12 @@ local current_space = nil
 local space_apps = {}
 local popup_modes = {}
 local MENU_WIDTH = 120
+local ignored_apps = {
+  ["System Events"] = true,
+  ["시스템 이벤트"] = true,
+  ["Flameshot"] = true,
+  ["flameshot"] = true,
+}
 
 local function shell_escape(s)
   return s:gsub("'", "'\\''")
@@ -242,9 +248,9 @@ local function render_dock()
   local active = {}
   local minimized = {}
   for app_name, win_count in pairs(apps) do
-    if win_count > 0 then
+    if not ignored_apps[app_name] and win_count > 0 then
       table.insert(active, { name = app_name, count = win_count })
-    else
+    elseif not ignored_apps[app_name] then
       table.insert(minimized, app_name)
     end
   end
@@ -337,11 +343,13 @@ local function on_space_windows_change(env)
 
   local merged = {}
   for app_name, count in pairs(new_apps) do
-    merged[app_name] = count
+    if not ignored_apps[app_name] then
+      merged[app_name] = count
+    end
   end
   -- 기존 앱 중 사라진 것: 프로세스가 살아있으면 유지 (최소화/숨김), 종료됐으면 제거
   for app_name, _ in pairs(space_apps[space]) do
-    if not merged[app_name] and is_process_running(app_name) then
+    if not ignored_apps[app_name] and not merged[app_name] and is_process_running(app_name) then
       merged[app_name] = 0  -- 최소화/숨김 상태
     end
   end
@@ -371,6 +379,9 @@ end
 
 local function on_front_app_switched(env)
   focused_app = env.INFO or ""
+  if ignored_apps[focused_app] then
+    return
+  end
   local f = io.open("/tmp/sketchybar_click.log", "a")
   if f then
     f:write(os.date("%H:%M:%S") .. " front_app: " .. focused_app .. "\n")
@@ -389,24 +400,52 @@ local function on_front_app_switched(env)
   sbar.end_config()
 end
 
--- Space 번호 표시
+local function edit_space_label()
+  if not current_space then return end
+  local current_label = space_labels[current_space] or ""
+  sbar.exec(
+    "~/.config/sketchybar/helpers/set_space_label.sh " ..
+    tostring(current_space) .. " '" .. shell_escape(current_label) .. "'"
+  )
+end
+
+-- Space 번호 + 라벨 표시
 local space_num = sbar.add("item", "space_num", {
   position = "left",
+  padding_left = 4,
+  padding_right = 0,
   icon = {
     string = "?",
     font = { family = "SF Pro", style = "Bold", size = 14.0 },
     color = colors.white,
-    padding_left = 10,
+    padding_left = 7,
+    padding_right = 7,
+    background = {
+      drawing = true,
+      color = 0xff2f333d,
+      corner_radius = 5,
+      height = 18,
+    },
+  },
+  label = {
+    string = "",
+    font = { family = "SF Pro", style = "Medium", size = 12.0 },
+    color = colors.white,
+    padding_left = 7,
     padding_right = 10,
   },
-  label = { drawing = false },
-  background = {
-    drawing = true,
-    color = colors.bg1,
-    corner_radius = 8,
-    height = 28,
-  },
 })
+
+space_num:subscribe("mouse.clicked", edit_space_label)
+
+sbar.exec("sketchybar --add bracket space_badge space_num")
+sbar.exec(
+  "sketchybar --set space_badge " ..
+  "background.color=0xff363944 " ..
+  "background.corner_radius=9 " ..
+  "background.height=28 " ..
+  "background.border_width=0"
+)
 
 local space_watcher = sbar.add("item", "space_watcher", {
   drawing = false,
@@ -416,7 +455,18 @@ space_watcher:subscribe("space_windows_change", on_space_windows_change)
 space_watcher:subscribe("space_change", function(env)
   on_space_change(env)
   if current_space then
-    space_num:set({ icon = { string = tostring(current_space) } })
+    local current_label = space_labels[current_space] or "미지정"
+    space_num:set({
+      drawing = true,
+      icon = { string = tostring(current_space) },
+      label = { string = current_label },
+    })
+  else
+    space_num:set({
+      drawing = false,
+      icon = { string = "?" },
+      label = { string = "" },
+    })
   end
 end)
 space_watcher:subscribe("front_app_switched", on_front_app_switched)

@@ -49,12 +49,16 @@ cp "$SCRIPT_DIR/config/sketchybarrc" ~/.config/sketchybar/
 cp "$SCRIPT_DIR/config/init.lua" ~/.config/sketchybar/
 cp "$SCRIPT_DIR/config/bar.lua" ~/.config/sketchybar/
 cp "$SCRIPT_DIR/config/colors.lua" ~/.config/sketchybar/
+cp "$SCRIPT_DIR/config/space_labels.lua" ~/.config/sketchybar/
 cp "$SCRIPT_DIR/config/items/init.lua" ~/.config/sketchybar/items/
 cp "$SCRIPT_DIR/config/items/spaces.lua" ~/.config/sketchybar/items/
 cp "$SCRIPT_DIR/config/helpers/app_icons.lua" ~/.config/sketchybar/helpers/
 cp "$SCRIPT_DIR/config/helpers/activate.sh" ~/.config/sketchybar/helpers/
+cp "$SCRIPT_DIR/config/helpers/set_space_label.sh" ~/.config/sketchybar/helpers/
 chmod +x ~/.config/sketchybar/sketchybarrc
 chmod +x ~/.config/sketchybar/helpers/activate.sh
+chmod +x ~/.config/sketchybar/helpers/set_space_label.sh
+printf '%s\n' "$SCRIPT_DIR" > ~/.config/sketchybar/.space_dock_source
 
 echo "→ Hammerspoon 설정 복사..."
 mkdir -p ~/.hammerspoon
