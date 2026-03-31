@@ -7,14 +7,11 @@ local STATE_FILE = (os.getenv("HOME") or "") .. "/.config/sketchybar/.space_dock
 local pool = {}
 local sep_item = nil
 local dock_app_names = {}
-local dock_app_counts = {}
 local focused_app = ""
 local current_space = nil
 local space_apps = {}
-local space_app_totals = {}
 local space_versions = {}
 local popup_modes = {}
-local pending_window_counts = {}
 local pending_process_checks = {}
 local MENU_WIDTH = 120
 local render_dock
@@ -40,37 +37,16 @@ local function json_escape(s)
     :gsub("\t", "\\t")
 end
 
-local function applescript_escape(s)
-  return s:gsub("\\", "\\\\"):gsub('"', '\\"')
-end
-
-local function count_windows_command(app_name)
-  local script = 'tell application "System Events" to count windows of process "' ..
-    applescript_escape(app_name) .. '"'
-  return "osascript -e '" .. shell_escape(script) .. "' 2>/dev/null"
-end
-
 local function process_exists_command(app_name)
   local script = 'tell application "System Events" to exists process "' ..
-    applescript_escape(app_name) .. '"'
+    app_name:gsub("\\", "\\\\"):gsub('"', '\\"') .. '"'
   return "osascript -e '" .. shell_escape(script) .. "' 2>/dev/null"
 end
 
 local function ensure_space_tables(space)
   if not space then return end
   space_apps[space] = space_apps[space] or {}
-  space_app_totals[space] = space_app_totals[space] or {}
   space_versions[space] = space_versions[space] or 0
-end
-
-local function cached_window_count(space, app_name, visible_count)
-  if not space or not app_name then
-    return visible_count or 0
-  end
-  ensure_space_tables(space)
-  local total = math.max(space_app_totals[space][app_name] or 0, visible_count or 0)
-  space_app_totals[space][app_name] = total
-  return total
 end
 
 local function bump_space_version(space)
@@ -135,46 +111,11 @@ local function remove_app_from_current_space(app_name)
   if not apps or apps[app_name] == nil then return end
 
   apps[app_name] = nil
-  if space_app_totals[current_space] then
-    space_app_totals[current_space][app_name] = nil
-  end
   if focused_app == app_name then
     focused_app = ""
   end
   write_state_file()
   render_dock()
-end
-
-local function refresh_process_window_count(space, app_name, fallback_count)
-  if not space or not app_name or ignored_apps[app_name] then return end
-
-  ensure_space_tables(space)
-  local version = current_space_version(space)
-
-  local key = tostring(space) .. ":" .. app_name
-  if pending_window_counts[key] then return end
-  pending_window_counts[key] = true
-
-  sbar.exec(count_windows_command(app_name), function(result, exit_code)
-    pending_window_counts[key] = nil
-    if exit_code ~= 0 then return end
-    if current_space_version(space) ~= version then return end
-
-    local count = tonumber((result or ""):gsub("%s+", "")) or 0
-    local total = math.max(count, fallback_count or 0)
-    local previous = space_app_totals[space] and space_app_totals[space][app_name] or 0
-
-    ensure_space_tables(space)
-    if total > 0 then
-      space_app_totals[space][app_name] = total
-    elseif not (space_apps[space] and space_apps[space][app_name] ~= nil) then
-      space_app_totals[space][app_name] = nil
-    end
-
-    if total ~= previous and space == current_space and render_dock then
-      render_dock()
-    end
-  end)
 end
 
 local function verify_process_still_running(space, app_name)
@@ -206,9 +147,6 @@ local function verify_process_still_running(space, app_name)
     end
 
     apps[app_name] = nil
-    if space_app_totals[space] then
-      space_app_totals[space][app_name] = nil
-    end
     if space == current_space and render_dock then
       write_state_file()
       render_dock()
@@ -344,12 +282,7 @@ for i = 0, MAX_DOCK_ITEMS - 1 do
     if not app_name then return end
     if popup_modes[idx] == "menu" then return end
     popup_modes[idx] = "tooltip"
-    local count = dock_app_counts[idx] or 0
-    local tooltip_text = app_name
-    if count > 1 then
-      tooltip_text = app_name .. " (" .. count .. ")"
-    end
-    sbar.set("dock." .. idx .. ".tooltip", { label = { string = tooltip_text } })
+    sbar.set("dock." .. idx .. ".tooltip", { label = { string = app_name } })
     sbar.set("dock." .. idx .. ".new", { drawing = false })
     sbar.set("dock." .. idx .. ".hide", { drawing = false })
     sbar.set("dock." .. idx .. ".quit", { drawing = false })
@@ -426,7 +359,6 @@ render_dock = function()
 
   local apps = current_space and space_apps[current_space]
   dock_app_names = {}
-  dock_app_counts = {}
 
   if not apps then
     -- 모든 풀 아이템 숨기기
@@ -454,7 +386,6 @@ render_dock = function()
   for _, app in ipairs(active) do
     local app_name = app.name
     local icon = app_icons[app_name]
-    local total_count = cached_window_count(current_space, app_name, app.count)
 
     pool[index]:set({
       drawing = true,
@@ -471,8 +402,6 @@ render_dock = function()
       },
     })
     dock_app_names[index] = app_name
-    dock_app_counts[index] = total_count
-    refresh_process_window_count(current_space, app_name, total_count)
     index = index + 1
   end
 
@@ -486,7 +415,6 @@ render_dock = function()
   -- 최소화 앱
   for _, app_name in ipairs(minimized) do
     local icon = app_icons[app_name]
-    local total_count = cached_window_count(current_space, app_name, 0)
 
     pool[index]:set({
       drawing = true,
@@ -500,8 +428,6 @@ render_dock = function()
       },
     })
     dock_app_names[index] = app_name
-    dock_app_counts[index] = total_count
-    refresh_process_window_count(current_space, app_name, total_count)
     index = index + 1
   end
 
@@ -526,8 +452,6 @@ local function on_space_windows_change(env)
   for app_name, count in pairs(new_apps) do
     if not ignored_apps[app_name] then
       merged[app_name] = count
-      space_app_totals[space][app_name] = math.max(space_app_totals[space][app_name] or 0, count)
-      refresh_process_window_count(space, app_name, count)
     end
   end
 
@@ -536,7 +460,6 @@ local function on_space_windows_change(env)
     if not ignored_apps[app_name] and merged[app_name] == nil then
       merged[app_name] = 0
       verify_process_still_running(space, app_name)
-      refresh_process_window_count(space, app_name, space_app_totals[space][app_name] or 0)
     end
   end
 
