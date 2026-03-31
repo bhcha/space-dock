@@ -297,12 +297,23 @@ end
 
 -- 앱이 실행 중이지만 보이는 윈도우가 없는지 확인 (최소화 판별)
 local function is_running_no_visible(app_name)
-  local cmd = "/opt/homebrew/bin/hs -c \"local app = hs.application.get('" .. app_name .. "'); if not app then return 'quit' end; if #app:visibleWindows() == 0 then return 'hidden' end; return 'visible'\""
-  local handle = io.popen(cmd)
-  if not handle then return "quit" end
-  local result = handle:read("*a"):gsub("%s+", "")
-  handle:close()
-  return result
+  -- 프로세스 존재 확인
+  local cmd_exists = "osascript -e 'tell application \"System Events\" to exists process \"" .. app_name .. "\"' 2>/dev/null"
+  local h1 = io.popen(cmd_exists)
+  if not h1 then return "quit" end
+  local exists = h1:read("*a"):gsub("%s+", "")
+  h1:close()
+  if exists ~= "true" then return "quit" end
+
+  -- 보이는 윈도우 확인
+  local cmd_visible = "osascript -e 'tell application \"System Events\" to tell process \"" .. app_name .. "\" to return count of (windows whose value of attribute \"AXMinimized\" is false)' 2>/dev/null"
+  local h2 = io.popen(cmd_visible)
+  if not h2 then return "hidden" end
+  local count_str = h2:read("*a"):gsub("%s+", "")
+  h2:close()
+  local count = tonumber(count_str) or 0
+  if count == 0 then return "hidden" end
+  return "visible"
 end
 
 local function on_space_windows_change(env)
