@@ -9,32 +9,38 @@ if ! command -v brew &>/dev/null; then
   exit 1
 fi
 
-# 2. SketchyBar 설치
+# 2. Xcode Command Line Tools 확인
+if ! xcode-select -p &>/dev/null; then
+  echo "❌ Xcode Command Line Tools가 필요합니다."
+  echo "   실행: xcode-select --install"
+  exit 1
+fi
+
+# 3. SketchyBar 설치
 echo "→ SketchyBar 설치..."
-brew tap FelixKratz/formulae 2>/dev/null
-brew install sketchybar lua 2>/dev/null || true
+brew tap FelixKratz/formulae
+brew install sketchybar lua
 
-# 3. Hammerspoon 설치
+# 4. Hammerspoon 설치
 echo "→ Hammerspoon 설치..."
-brew install --cask hammerspoon 2>/dev/null || true
+brew install --cask hammerspoon
 
-# 4. sketchybar-app-font 설치
+# 5. sketchybar-app-font 설치
 echo "→ sketchybar-app-font 설치..."
 if [ ! -f "$HOME/Library/Fonts/sketchybar-app-font.ttf" ]; then
   curl -sL https://github.com/kvndrsslr/sketchybar-app-font/releases/download/v2.0.28/sketchybar-app-font.ttf \
     -o "$HOME/Library/Fonts/sketchybar-app-font.ttf"
 fi
 
-# 5. SbarLua 빌드
+# 6. SbarLua 빌드
 echo "→ SbarLua 빌드..."
 if [ ! -f "$HOME/.local/share/sketchybar_lua/sketchybar.so" ]; then
   rm -rf /tmp/SbarLua
   git clone https://github.com/FelixKratz/SbarLua.git /tmp/SbarLua
-  cd /tmp/SbarLua && make install
-  cd -
+  (cd /tmp/SbarLua && make install)
 fi
 
-# 6. 설정 파일 복사
+# 7. 설정 파일 복사
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 
 echo "→ SketchyBar 설정 복사..."
@@ -54,19 +60,42 @@ echo "→ Hammerspoon 설정 복사..."
 mkdir -p ~/.hammerspoon
 cp "$SCRIPT_DIR/config/hammerspoon-init.lua" ~/.hammerspoon/init.lua
 
-# 7. macOS Dock 숨기기
+# 8. hs CLI 동작 확인
+echo "→ Hammerspoon hs CLI 확인..."
+open -a Hammerspoon
+echo "   Hammerspoon 시작 대기 중 (5초)..."
+sleep 5
+
+HS_BIN="$(command -v hs 2>/dev/null)" || HS_BIN=""
+if [ -z "$HS_BIN" ]; then
+  for p in /opt/homebrew/bin/hs /usr/local/bin/hs; do
+    [ -x "$p" ] && HS_BIN="$p" && break
+  done
+fi
+
+if [ -z "$HS_BIN" ]; then
+  echo "⚠️  hs CLI를 찾을 수 없습니다."
+  echo "   Hammerspoon 메뉴 > Install CLI 를 실행하세요."
+else
+  HS_OK=$("$HS_BIN" -c 'return "ok"' 2>/dev/null) || HS_OK=""
+  if [ "$HS_OK" = "ok" ]; then
+    echo "   ✅ hs CLI 정상"
+  else
+    echo "   ⚠️  hs CLI가 응답하지 않습니다."
+    echo "   Hammerspoon 설정에서 hs.ipc를 로드하고 접근성 권한을 확인하세요."
+  fi
+fi
+
+# 9. macOS Dock 숨기기
 echo "→ macOS Dock 숨기기..."
 defaults write com.apple.dock autohide -bool true
 defaults write com.apple.dock autohide-delay -float 1000
 defaults write com.apple.dock no-bouncing -bool true
 killall Dock 2>/dev/null || true
 
-# 8. 서비스 시작
+# 10. 서비스 시작
 echo "→ SketchyBar 시작..."
 brew services start sketchybar 2>/dev/null || brew services restart sketchybar
-
-echo "→ Hammerspoon 시작..."
-open -a Hammerspoon
 
 echo ""
 echo "=== 설치 완료 ==="

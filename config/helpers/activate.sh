@@ -4,7 +4,7 @@ INPUT="$1"
 # hs 바이너리 경로 탐색
 HS_BIN="$(command -v hs 2>/dev/null)" || HS_BIN=""
 if [ -z "$HS_BIN" ]; then
-  for p in "$HS_BIN" /usr/local/bin/hs; do
+  for p in /opt/homebrew/bin/hs /usr/local/bin/hs; do
     [ -x "$p" ] && HS_BIN="$p" && break
   done
 fi
