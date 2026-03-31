@@ -9,7 +9,10 @@ local dock_app_counts = {}
 local focused_app = ""
 local current_space = nil
 local space_apps = {}
+local space_app_totals = {}
 local popup_modes = {}
+local pending_window_counts = {}
+local pending_process_checks = {}
 local MENU_WIDTH = 120
 local ignored_apps = {
   ["System Events"] = true,
@@ -17,6 +20,7 @@ local ignored_apps = {
   ["Flameshot"] = true,
   ["flameshot"] = true,
 }
+local render_dock
 
 local function shell_escape(s)
   return s:gsub("'", "'\\''")
@@ -26,15 +30,96 @@ local function applescript_escape(s)
   return s:gsub("\\", "\\\\"):gsub('"', '\\"')
 end
 
-local function get_process_window_count(app_name)
+local function count_windows_command(app_name)
   local script = 'tell application "System Events" to count windows of process "' ..
     applescript_escape(app_name) .. '"'
-  local cmd = "osascript -e '" .. shell_escape(script) .. "' 2>/dev/null"
-  local h = io.popen(cmd)
-  if not h then return 0 end
-  local result = h:read("*a"):gsub("%s+", "")
-  h:close()
-  return tonumber(result) or 0
+  return "osascript -e '" .. shell_escape(script) .. "' 2>/dev/null"
+end
+
+local function process_exists_command(app_name)
+  local script = 'tell application "System Events" to exists process "' ..
+    applescript_escape(app_name) .. '"'
+  return "osascript -e '" .. shell_escape(script) .. "' 2>/dev/null"
+end
+
+local function ensure_space_tables(space)
+  if not space then return end
+  space_apps[space] = space_apps[space] or {}
+  space_app_totals[space] = space_app_totals[space] or {}
+end
+
+local function cached_window_count(space, app_name, visible_count)
+  if not space or not app_name then
+    return visible_count or 0
+  end
+  ensure_space_tables(space)
+  local total = math.max(space_app_totals[space][app_name] or 0, visible_count or 0)
+  space_app_totals[space][app_name] = total
+  return total
+end
+
+local function refresh_process_window_count(space, app_name, fallback_count)
+  if not space or not app_name or ignored_apps[app_name] then return end
+
+  ensure_space_tables(space)
+
+  local key = tostring(space) .. ":" .. app_name
+  if pending_window_counts[key] then return end
+  pending_window_counts[key] = true
+
+  sbar.exec(count_windows_command(app_name), function(result, exit_code)
+    pending_window_counts[key] = nil
+    if exit_code ~= 0 then return end
+
+    local count = tonumber((result or ""):gsub("%s+", "")) or 0
+    local total = math.max(count, fallback_count or 0)
+    local previous = space_app_totals[space] and space_app_totals[space][app_name] or 0
+
+    ensure_space_tables(space)
+    if total > 0 then
+      space_app_totals[space][app_name] = total
+    elseif not (space_apps[space] and space_apps[space][app_name] ~= nil) then
+      space_app_totals[space][app_name] = nil
+    end
+
+    if total ~= previous and space == current_space and render_dock then
+      render_dock()
+    end
+  end)
+end
+
+local function verify_process_still_running(space, app_name)
+  if not space or not app_name or ignored_apps[app_name] then return end
+
+  local key = tostring(space) .. ":" .. app_name
+  if pending_process_checks[key] then return end
+  pending_process_checks[key] = true
+
+  sbar.exec(process_exists_command(app_name), function(result, exit_code)
+    pending_process_checks[key] = nil
+
+    local running = exit_code == 0 and (result or ""):gsub("%s+", "") == "true"
+    local apps = space_apps[space]
+    if not apps then return end
+
+    if running then
+      if apps[app_name] == nil then
+        apps[app_name] = 0
+        if space == current_space and render_dock then
+          render_dock()
+        end
+      end
+      return
+    end
+
+    apps[app_name] = nil
+    if space_app_totals[space] then
+      space_app_totals[space][app_name] = nil
+    end
+    if space == current_space and render_dock then
+      render_dock()
+    end
+  end)
 end
 
 -- 모든 팝업 닫기 + 아이콘 크기 복원
@@ -228,7 +313,7 @@ sep_item = sbar.add("item", "dock.sep", {
   label = { drawing = false },
 })
 
-local function render_dock()
+render_dock = function()
   sbar.begin_config()
 
   local apps = current_space and space_apps[current_space]
@@ -262,7 +347,7 @@ local function render_dock()
     local app_name = app.name
     local icon = app_icons[app_name]
     local is_focused = (app_name == focused_app)
-    local total_count = math.max(app.count, get_process_window_count(app_name))
+    local total_count = cached_window_count(current_space, app_name, app.count)
 
     pool[index]:set({
       drawing = true,
@@ -280,6 +365,7 @@ local function render_dock()
     })
     dock_app_names[index] = app_name
     dock_app_counts[index] = total_count
+    refresh_process_window_count(current_space, app_name, total_count)
     index = index + 1
   end
 
@@ -294,7 +380,7 @@ local function render_dock()
   for _, app_name in ipairs(minimized) do
     local icon = app_icons[app_name]
     local is_focused = (app_name == focused_app)
-    local total_count = get_process_window_count(app_name)
+    local total_count = cached_window_count(current_space, app_name, 0)
 
     pool[index]:set({
       drawing = true,
@@ -309,6 +395,7 @@ local function render_dock()
     })
     dock_app_names[index] = app_name
     dock_app_counts[index] = total_count
+    refresh_process_window_count(current_space, app_name, total_count)
     index = index + 1
   end
 
@@ -320,37 +407,29 @@ local function render_dock()
   sbar.end_config()
 end
 
--- 앱 프로세스가 실행 중인지 확인 (최소화/닫기/종료 판별)
--- AXMinimized는 Electron 앱에서 신뢰 불가하므로 프로세스 존재만 확인
-local function is_process_running(app_name)
-  local cmd = "osascript -e 'tell application \"System Events\" to exists process \"" .. app_name .. "\"' 2>/dev/null"
-  local h = io.popen(cmd)
-  if not h then return false end
-  local result = h:read("*a"):gsub("%s+", "")
-  h:close()
-  return result == "true"
-end
-
 local function on_space_windows_change(env)
   if not (env.INFO and env.INFO.space and env.INFO.apps) then return end
 
   local space = env.INFO.space
   local new_apps = env.INFO.apps
 
-  if not space_apps[space] then
-    space_apps[space] = {}
-  end
+  ensure_space_tables(space)
 
   local merged = {}
   for app_name, count in pairs(new_apps) do
     if not ignored_apps[app_name] then
       merged[app_name] = count
+      space_app_totals[space][app_name] = math.max(space_app_totals[space][app_name] or 0, count)
+      refresh_process_window_count(space, app_name, count)
     end
   end
-  -- 기존 앱 중 사라진 것: 프로세스가 살아있으면 유지 (최소화/숨김), 종료됐으면 제거
+
+  -- 사라진 앱은 우선 숨김/최소화로 간주하고 비동기로 실제 종료 여부만 확인한다.
   for app_name, _ in pairs(space_apps[space]) do
-    if not ignored_apps[app_name] and not merged[app_name] and is_process_running(app_name) then
-      merged[app_name] = 0  -- 최소화/숨김 상태
+    if not ignored_apps[app_name] and merged[app_name] == nil then
+      merged[app_name] = 0
+      verify_process_still_running(space, app_name)
+      refresh_process_window_count(space, app_name, space_app_totals[space][app_name] or 0)
     end
   end
 
@@ -366,15 +445,16 @@ local function on_space_change(env)
   if not env.INFO then return end
 
   local new_space = env.INFO["display-1"]
-  if new_space then
-    local f = io.open("/tmp/sketchybar_click.log", "a")
-    if f then
-      f:write(os.date("%H:%M:%S") .. " space_change: " .. tostring(current_space) .. " -> " .. tostring(new_space) .. "\n")
-      f:close()
-    end
-    current_space = new_space
-    render_dock()
+  if not new_space or new_space == current_space then return end
+
+  local f = io.open("/tmp/sketchybar_click.log", "a")
+  if f then
+    f:write(os.date("%H:%M:%S") .. " space_change: " .. tostring(current_space) .. " -> " .. tostring(new_space) .. "\n")
+    f:close()
   end
+
+  current_space = new_space
+  render_dock()
 end
 
 local function on_front_app_switched(env)
