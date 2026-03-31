@@ -49,6 +49,7 @@ cp "$SCRIPT_DIR/config/sketchybarrc" ~/.config/sketchybar/
 cp "$SCRIPT_DIR/config/init.lua" ~/.config/sketchybar/
 cp "$SCRIPT_DIR/config/bar.lua" ~/.config/sketchybar/
 cp "$SCRIPT_DIR/config/colors.lua" ~/.config/sketchybar/
+cp "$SCRIPT_DIR/config/app_actions.json" ~/.config/sketchybar/
 cp "$SCRIPT_DIR/config/ignored_apps.lua" ~/.config/sketchybar/
 cp "$SCRIPT_DIR/config/space_labels.lua" ~/.config/sketchybar/
 cp "$SCRIPT_DIR/config/items/init.lua" ~/.config/sketchybar/items/

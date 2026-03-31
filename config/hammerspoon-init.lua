@@ -46,8 +46,6 @@ local function isInBottomBarRegion(point)
 end
 
 local function triggerPopupClose()
-  local sketchybar = hs.application.find("SketchyBar")
-  if not sketchybar then return end
   hs.task.new("/bin/sh", nil, {
     "-lc",
     "sketchybar --trigger popup_close >/dev/null 2>&1",
@@ -68,3 +66,16 @@ local popupCloser = hs.eventtap.new({
 end)
 
 popupCloser:start()
+
+local popupWindowFilter = hs.window.filter.new():setDefaultFilter()
+popupWindowFilter:subscribe(hs.window.filter.windowFocused, function()
+  hs.timer.doAfter(0.05, triggerPopupClose)
+end)
+
+local popupAppWatcher = hs.application.watcher.new(function(_, eventType)
+  if eventType == hs.application.watcher.activated then
+    hs.timer.doAfter(0.05, triggerPopupClose)
+  end
+end)
+
+popupAppWatcher:start()

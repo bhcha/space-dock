@@ -80,7 +80,7 @@ local app_icons = {
   ["System Settings"]       = ":gear:",
   ["Telegram"]              = ":telegram:",
   ["Terminal"]              = ":terminal:",
-  ["TextEdit"]              = ":textedit:",
+  ["TextEdit"]              = ":notes:",
   ["Todoist"]               = ":todoist:",
   ["Transmit"]              = ":transmit:",
   ["Trello"]                = ":trello:",
@@ -113,7 +113,7 @@ local app_icons = {
   ["키노트"]                 = ":keynote:",
   ["페이지"]                 = ":pages:",
   ["넘버스"]                 = ":numbers:",
-  ["텍스트 편집기"]          = ":textedit:",
+  ["텍스트 편집기"]          = ":notes:",
 }
 
 setmetatable(app_icons, {

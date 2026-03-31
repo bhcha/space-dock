@@ -90,7 +90,6 @@ hs -c "hs.reload()"
 
 - `setup.sh`: 설치
 - `restore.sh`: Dock/설정 복원
-- `uninstall.sh`: 설정 제거
 
 ## 문제 해결
 
@@ -111,4 +110,6 @@ hs -c "hs.reload()"
 ## 개발 문서
 
 구현 구조와 내부 동작은 [CLAUDE.md](/Users/chabh/workspace/space-dock/CLAUDE.md)에 정리한다.
-`./scripts/ignore-apps`로 현재 실행 중인 앱 목록을 보고 도크에서 제외할 앱을 토글할 수 있습니다. 번호를 공백으로 입력하면 `config/ignored_apps.lua`와 런타임 설정이 함께 갱신되고 `sketchybar`가 리로드됩니다.
+`./scripts/ignore-apps`로 현재 Space 앱 목록을 보고 도크에서 제외할 앱을 토글할 수 있습니다. 번호를 공백으로 입력하면 `config/ignored_apps.lua`와 런타임 설정이 함께 갱신되고 `sketchybar`가 리로드됩니다.
+
+`./scripts/app-actions`로 현재 Space 앱의 `새 윈도우` 전략을 지정할 수 있습니다. 앱 번호를 고르고 전략을 선택하면 `config/app_actions.json`과 런타임 설정이 함께 갱신됩니다.

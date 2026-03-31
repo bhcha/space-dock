@@ -1,0 +1,8 @@
+{
+  "new": {
+    "com.apple.finder": "finder_new_window",
+    "com.google.Chrome": "chrome_new_window",
+    "com.googlecode.iterm2": "iterm2_new_window"
+  },
+  "quit": {}
+}

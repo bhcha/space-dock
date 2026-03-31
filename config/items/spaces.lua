@@ -129,6 +129,22 @@ local function write_state_file()
   file:close()
 end
 
+local function remove_app_from_current_space(app_name)
+  if not current_space or not app_name then return end
+  local apps = space_apps[current_space]
+  if not apps or apps[app_name] == nil then return end
+
+  apps[app_name] = nil
+  if space_app_totals[current_space] then
+    space_app_totals[current_space][app_name] = nil
+  end
+  if focused_app == app_name then
+    focused_app = ""
+  end
+  write_state_file()
+  render_dock()
+end
+
 local function refresh_process_window_count(space, app_name, fallback_count)
   if not space or not app_name or ignored_apps[app_name] then return end
 
@@ -298,8 +314,22 @@ for i = 0, MAX_DOCK_ITEMS - 1 do
     end)
     item:subscribe("mouse.clicked", function()
       local app_name = dock_app_names[menu_idx]
+      local f = io.open("/tmp/sketchybar_click.log", "a")
+      if f then
+        f:write(os.date("%H:%M:%S") .. " menu action=" .. key .. " app=" .. tostring(app_name) .. "\n")
+        f:close()
+      end
       if app_name then
-        sbar.exec("~/.config/sketchybar/helpers/activate.sh '" .. shell_escape(prefix .. app_name) .. "'")
+        if key == "quit" then
+          remove_app_from_current_space(app_name)
+        end
+        sbar.exec("~/.config/sketchybar/helpers/activate.sh '" .. shell_escape(prefix .. app_name) .. "'", function(result, exit_code)
+          local log = io.open("/tmp/sketchybar_click.log", "a")
+          if log then
+            log:write(os.date("%H:%M:%S") .. " menu result action=" .. key .. " app=" .. tostring(app_name) .. " exit=" .. tostring(exit_code) .. " result=" .. tostring(result) .. "\n")
+            log:close()
+          end
+        end)
       end
       close_all_popups()
     end)
