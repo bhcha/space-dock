@@ -6,11 +6,8 @@ INPUT="$1"
 if [[ "$INPUT" == __quit__* ]]; then
   APP_NAME="${INPUT#__quit__}"
   osascript -e "
-    tell application \"System Events\"
-      if exists process \"$APP_NAME\" then
-        set bundleID to bundle identifier of process \"$APP_NAME\"
-        tell application id bundleID to quit
-      end if
+    tell application \"$APP_NAME\"
+      quit
     end tell
   " 2>/dev/null
   exit 0
@@ -19,14 +16,14 @@ fi
 # __new__ 접두사: 새 윈도우 열기
 if [[ "$INPUT" == __new__* ]]; then
   APP_NAME="${INPUT#__new__}"
-  hs -c "
-    local app_name = ...
-    local app = hs.application.get(app_name)
-    if app then
-      app:activate()
-      hs.eventtap.keyStroke({'cmd'}, 'n')
-    end
-  " -- "$APP_NAME" 2>/dev/null
+  osascript -e "
+    tell application \"$APP_NAME\"
+      activate
+    end tell
+    tell application \"System Events\"
+      keystroke \"n\" using command down
+    end tell
+  " 2>/dev/null
   exit 0
 fi
 
