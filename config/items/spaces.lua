@@ -27,7 +27,122 @@ for i = 0, MAX_DOCK_ITEMS - 1 do
       corner_radius = 8,
       height = 40,
     },
+    popup = {
+      align = "center",
+      height = 24,
+    },
   })
+
+  -- popup 자식: 툴팁 + 우클릭 메뉴 항목
+  sbar.add("item", "dock." .. i .. ".tooltip", {
+    position = "popup.dock." .. i,
+    icon = { drawing = false },
+    label = {
+      string = "",
+      font = { family = "SF Pro", style = "Regular", size = 12.0 },
+      color = colors.white,
+      padding_left = 8,
+      padding_right = 8,
+    },
+    background = {
+      drawing = true,
+      color = colors.bg1,
+      corner_radius = 6,
+      height = 24,
+    },
+  })
+
+  local quit_item = sbar.add("item", "dock." .. i .. ".quit", {
+    position = "popup.dock." .. i,
+    drawing = false,
+    icon = { drawing = false },
+    label = {
+      string = "종료",
+      font = { family = "SF Pro", style = "Regular", size = 12.0 },
+      color = colors.white,
+      padding_left = 8,
+      padding_right = 8,
+    },
+    background = {
+      drawing = true,
+      color = 0xffcc6666,
+      corner_radius = 6,
+      height = 24,
+    },
+  })
+
+  local hide_item = sbar.add("item", "dock." .. i .. ".hide", {
+    position = "popup.dock." .. i,
+    drawing = false,
+    icon = { drawing = false },
+    label = {
+      string = "숨기기",
+      font = { family = "SF Pro", style = "Regular", size = 12.0 },
+      color = colors.white,
+      padding_left = 8,
+      padding_right = 8,
+    },
+    background = {
+      drawing = true,
+      color = colors.bg2,
+      corner_radius = 6,
+      height = 24,
+    },
+  })
+
+  local idx = i
+  local popup_mode = "tooltip" -- "tooltip" or "menu"
+
+  -- 호버 이벤트: 툴팁 표시 + 아이콘 확대
+  pool[i]:subscribe("mouse.entered", function()
+    local app_name = dock_app_names[idx]
+    if not app_name then return end
+    if popup_mode == "menu" then return end
+    popup_mode = "tooltip"
+    sbar.set("dock." .. idx .. ".tooltip", { label = { string = app_name } })
+    sbar.set("dock." .. idx .. ".quit", { drawing = false })
+    sbar.set("dock." .. idx .. ".hide", { drawing = false })
+    pool[idx]:set({ popup = { drawing = true } })
+    sbar.animate("tanh", 10, function()
+      pool[idx]:set({ icon = { font = { size = 42.0 } } })
+    end)
+  end)
+
+  pool[i]:subscribe("mouse.exited", function()
+    if popup_mode == "menu" then return end
+    pool[idx]:set({ popup = { drawing = false } })
+    sbar.animate("tanh", 10, function()
+      pool[idx]:set({ icon = { font = { size = 32.0 } } })
+    end)
+  end)
+
+  -- 우클릭: 메뉴 표시
+  pool[i]:subscribe("mouse.clicked", function(env)
+    if env.BUTTON == "right" then
+      local app_name = dock_app_names[idx]
+      if not app_name then return end
+      popup_mode = "menu"
+      sbar.set("dock." .. idx .. ".tooltip", { label = { string = app_name } })
+      sbar.set("dock." .. idx .. ".quit", {
+        drawing = true,
+        click_script = "~/.config/sketchybar/helpers/activate.sh '__quit__" .. app_name .. "'",
+      })
+      sbar.set("dock." .. idx .. ".hide", {
+        drawing = true,
+        click_script = "~/.config/sketchybar/helpers/activate.sh '__hide__" .. app_name .. "'",
+      })
+      pool[idx]:set({ popup = { drawing = true } })
+    end
+  end)
+
+  -- popup 외부 클릭으로 닫기
+  pool[i]:subscribe("mouse.exited.global", function()
+    popup_mode = "tooltip"
+    pool[idx]:set({ popup = { drawing = false } })
+    sbar.animate("tanh", 10, function()
+      pool[idx]:set({ icon = { font = { size = 32.0 } } })
+    end)
+  end)
 end
 
 sep_item = sbar.add("item", "dock.sep", {
@@ -65,7 +180,7 @@ local function render_dock()
   local minimized = {}
   for app_name, win_count in pairs(apps) do
     if win_count > 0 then
-      table.insert(active, app_name)
+      table.insert(active, { name = app_name, count = win_count })
     else
       table.insert(minimized, app_name)
     end
@@ -74,7 +189,8 @@ local function render_dock()
   local index = 0
 
   -- 활성 앱
-  for _, app_name in ipairs(active) do
+  for _, app in ipairs(active) do
+    local app_name = app.name
     local icon = app_icons[app_name]
     local is_focused = (app_name == focused_app)
 
@@ -83,6 +199,23 @@ local function render_dock()
       icon = {
         string = icon,
         color = is_focused and colors.highlight or colors.white,
+      },
+      label = {
+        drawing = app.count > 1,
+        string = app.count > 1 and tostring(app.count) or "",
+        font = { family = "SF Pro", style = "Bold", size = 10.0 },
+        color = colors.white,
+        padding_left = 0,
+        padding_right = 4,
+        y_offset = 10,
+        background = {
+          drawing = app.count > 1,
+          color = colors.grey,
+          corner_radius = 6,
+          height = 16,
+          padding_left = 4,
+          padding_right = 4,
+        },
       },
       background = {
         color = is_focused and colors.bg2 or colors.transparent,
@@ -111,6 +244,7 @@ local function render_dock()
         string = icon,
         color = is_focused and colors.highlight or colors.grey,
       },
+      label = { drawing = false },
       background = {
         color = is_focused and colors.bg2 or colors.transparent,
       },
@@ -189,10 +323,34 @@ local function on_front_app_switched(env)
   sbar.end_config()
 end
 
+-- Space 번호 표시
+local space_num = sbar.add("item", "space_num", {
+  position = "left",
+  icon = {
+    string = "?",
+    font = { family = "SF Pro", style = "Bold", size = 14.0 },
+    color = colors.white,
+    padding_left = 10,
+    padding_right = 10,
+  },
+  label = { drawing = false },
+  background = {
+    drawing = true,
+    color = colors.bg1,
+    corner_radius = 8,
+    height = 28,
+  },
+})
+
 local space_watcher = sbar.add("item", "space_watcher", {
   drawing = false,
 })
 
 space_watcher:subscribe("space_windows_change", on_space_windows_change)
-space_watcher:subscribe("space_change", on_space_change)
+space_watcher:subscribe("space_change", function(env)
+  on_space_change(env)
+  if current_space then
+    space_num:set({ icon = { string = tostring(current_space) } })
+  end
+end)
 space_watcher:subscribe("front_app_switched", on_front_app_switched)
