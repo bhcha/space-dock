@@ -43,15 +43,36 @@ fi
 # 7. 설정 파일 복사
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 
+copy_or_create_config() {
+  local source="$1"
+  local target="$2"
+  local default_content="$3"
+
+  if [ -f "$source" ]; then
+    cp "$source" "$target"
+  else
+    printf '%s\n' "$default_content" > "$target"
+  fi
+}
+
 echo "→ SketchyBar 설정 복사..."
 mkdir -p ~/.config/sketchybar/items ~/.config/sketchybar/helpers
 cp "$SCRIPT_DIR/config/sketchybarrc" ~/.config/sketchybar/
 cp "$SCRIPT_DIR/config/init.lua" ~/.config/sketchybar/
 cp "$SCRIPT_DIR/config/bar.lua" ~/.config/sketchybar/
 cp "$SCRIPT_DIR/config/colors.lua" ~/.config/sketchybar/
-cp "$SCRIPT_DIR/config/app_actions.json" ~/.config/sketchybar/
-cp "$SCRIPT_DIR/config/ignored_apps.lua" ~/.config/sketchybar/
-cp "$SCRIPT_DIR/config/space_labels.lua" ~/.config/sketchybar/
+copy_or_create_config "$SCRIPT_DIR/config/app_actions.json" ~/.config/sketchybar/app_actions.json '{
+  "new": {
+    "com.apple.finder": "finder_new_window",
+    "com.google.Chrome": "chrome_new_window",
+    "com.googlecode.iterm2": "iterm2_new_window"
+  },
+  "quit": {}
+}'
+copy_or_create_config "$SCRIPT_DIR/config/ignored_apps.lua" ~/.config/sketchybar/ignored_apps.lua 'return {
+}'
+copy_or_create_config "$SCRIPT_DIR/config/space_labels.lua" ~/.config/sketchybar/space_labels.lua 'return {
+}'
 cp "$SCRIPT_DIR/config/items/init.lua" ~/.config/sketchybar/items/
 cp "$SCRIPT_DIR/config/items/spaces.lua" ~/.config/sketchybar/items/
 cp "$SCRIPT_DIR/config/helpers/app_icons.lua" ~/.config/sketchybar/helpers/
